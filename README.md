@@ -73,7 +73,7 @@ Instead of connecting Claude Code to 10 MCP servers directly, connect it to **on
 
 ```bash
 # Clone and build
-git clone https://github.com/YOUR_USERNAME/mcp-orchestrator.git
+git clone https://github.com/randomguy2443/mcp-orchestrator.git
 cd mcp-orchestrator
 npm install
 npm run build
