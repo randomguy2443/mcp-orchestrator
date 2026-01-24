@@ -1,0 +1,119 @@
+{
+  "mcpServers": {
+    "sequential-thinking": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_1",
+        "activationTriggers": ["think", "reason", "analyze", "step by step", "break down", "consider"],
+        "estimatedTokens": 500,
+        "serverInstructions": "Structured reasoning and problem decomposition for complex analysis",
+        "cooldownSeconds": 60,
+        "maxConcurrentCalls": 1
+      }
+    },
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/ares"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_1",
+        "activationTriggers": ["file", "directory", "read file", "write file", "list", "tree", "path"],
+        "estimatedTokens": 2500,
+        "serverInstructions": "Filesystem operations - read, write, list directories, file info",
+        "cooldownSeconds": 60,
+        "maxConcurrentCalls": 10
+      }
+    },
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_1",
+        "activationTriggers": ["memory", "remember", "knowledge", "entity", "relation", "graph", "recall"],
+        "estimatedTokens": 1500,
+        "serverInstructions": "Knowledge graph for persistent memory - entities, relations, observations",
+        "cooldownSeconds": 120,
+        "maxConcurrentCalls": 5
+      }
+    },
+    "git": {
+      "command": "npx",
+      "args": ["-y", "@mseep/git-mcp-server"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_1",
+        "activationTriggers": ["git", "commit", "branch", "diff", "log", "status", "stash", "merge"],
+        "estimatedTokens": 2000,
+        "serverInstructions": "Git operations - commits, branches, diffs, history",
+        "cooldownSeconds": 60,
+        "maxConcurrentCalls": 5
+      }
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      },
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_2",
+        "activationTriggers": ["github", "pull request", "pr", "issue", "repository", "gist", "workflow", "actions"],
+        "estimatedTokens": 3000,
+        "serverInstructions": "GitHub API - PRs, issues, repos, workflows, gists",
+        "cooldownSeconds": 45,
+        "maxConcurrentCalls": 5
+      }
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_2",
+        "activationTriggers": ["browser", "screenshot", "navigate", "click", "playwright", "web page", "scrape", "automation"],
+        "estimatedTokens": 4000,
+        "serverInstructions": "Browser automation with Playwright - screenshots, navigation, interaction, testing",
+        "cooldownSeconds": 30,
+        "maxConcurrentCalls": 3
+      }
+    },
+    "puppeteer": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-puppeteer"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_2",
+        "activationTriggers": ["puppeteer", "headless", "chrome", "chromium", "pdf"],
+        "estimatedTokens": 3500,
+        "serverInstructions": "Chromium automation with Puppeteer - similar to Playwright but Chrome-specific",
+        "cooldownSeconds": 30,
+        "maxConcurrentCalls": 3
+      }
+    },
+    "fetch": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-fetch"],
+      "lazyLoad": {
+        "enabled": true,
+        "layer": "LAYER_1",
+        "activationTriggers": ["fetch", "http", "url", "request", "api", "download", "get", "post"],
+        "estimatedTokens": 1000,
+        "serverInstructions": "HTTP requests - fetch URLs, APIs, download content",
+        "cooldownSeconds": 60,
+        "maxConcurrentCalls": 10
+      }
+    }
+  },
+  "lazyLoadConfig": {
+    "globalEnabled": true,
+    "contextThresholdPercent": 10,
+    "maxConcurrentLayer2Servers": 3,
+    "toolSearchEnabled": true,
+    "cacheSchemas": true,
+    "schemaCacheTTLSeconds": 3600
+  }
+}
