@@ -14,7 +14,7 @@ import type { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdi
  * - LAYER_0: Core primitives (always available, built into Claude Code)
  * - LAYER_1: Common tools (loaded quickly, longer cooldown)
  * - LAYER_2: Specialized/heavy (limited concurrency, shorter cooldown)
- * - LAYER_3: One-shot tools (load → execute → immediate eviction)
+ * - LAYER_3: One-shot tools (NOT YET IMPLEMENTED - currently behaves like LAYER_2)
  */
 export type LayerType = 'LAYER_0' | 'LAYER_1' | 'LAYER_2' | 'LAYER_3';
 
@@ -31,7 +31,7 @@ export interface LazyLoadConfig {
   activationTriggers: string[];
   estimatedTokens: number;
   serverInstructions?: string;
-  dependencies?: string[];
+  // ISSUE-3: Removed 'dependencies' field - feature was never implemented
   cooldownSeconds: number;
   maxConcurrentCalls: number;
 }
@@ -82,6 +82,7 @@ export interface PooledConnection {
   lastUsedAt: Date;
   toolsCache: ToolInfo[];
   activeCalls: number;
+  poisoned: boolean; // Marks connection as invalid (e.g., after timeout)
 }
 
 export interface ToolInfo {
@@ -129,9 +130,10 @@ export interface OrchestratorConfig {
   globalEnabled: boolean;
   contextThresholdPercent: number;
   maxConcurrentLayer2Servers: number;
-  toolSearchEnabled: boolean;
-  cacheSchemas: boolean;
-  schemaCacheTTLSeconds: number;
+  // ISSUE-3: Removed dead config knobs that were never implemented:
+  // - toolSearchEnabled: was never checked
+  // - cacheSchemas: no caching logic exists
+  // - schemaCacheTTLSeconds: no cache expiration logic exists
 }
 
 export interface ConfigFile {
