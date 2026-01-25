@@ -60,9 +60,7 @@ const DEFAULT_CONFIG: OrchestratorConfig = {
   globalEnabled: true,
   contextThresholdPercent: 10,
   maxConcurrentLayer2Servers: 3,
-  toolSearchEnabled: true,
-  cacheSchemas: true,
-  schemaCacheTTLSeconds: 3600,
+  // ISSUE-3: Removed dead config knobs (toolSearchEnabled, cacheSchemas, schemaCacheTTLSeconds)
 };
 
 const DEFAULT_LAZY_LOAD: LazyLoadConfig = {

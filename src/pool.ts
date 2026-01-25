@@ -8,6 +8,8 @@
  * - C3: Connection timeout
  * - H4: Process leak on close error
  * - H6: Eviction during active call race (evictionLocks)
+ * - ISSUE-1: Timeout semantics - poison and force-evict on timeout to prevent state corruption
+ * - ISSUE-2: Eviction lock race - refcount locks to support concurrent calls
  *
  * Deep review fixes:
  * - DR1: Shutdown waits for pending connections before closing
@@ -72,13 +74,41 @@ export class ConnectionPool {
   private servers: Map<string, ManagedServer> = new Map();
   private config: OrchestratorConfig;
   private evictionTimers: Map<string, NodeJS.Timeout> = new Map();
-  private evictionLocks: Set<string> = new Set();
+  // ISSUE-2 fix: Use refcount Map instead of Set to handle concurrent calls correctly
+  private evictionLocks: Map<string, number> = new Map();
 
   constructor(servers: ManagedServer[], config: OrchestratorConfig) {
     this.config = config;
     for (const server of servers) {
       this.servers.set(server.name, server);
     }
+  }
+
+  /**
+   * ISSUE-2 fix: Acquire eviction lock (increment reference count)
+   */
+  private acquireEvictionLock(serverName: string): void {
+    const current = this.evictionLocks.get(serverName) || 0;
+    this.evictionLocks.set(serverName, current + 1);
+  }
+
+  /**
+   * ISSUE-2 fix: Release eviction lock (decrement reference count, delete at zero)
+   */
+  private releaseEvictionLock(serverName: string): void {
+    const current = this.evictionLocks.get(serverName) || 0;
+    if (current <= 1) {
+      this.evictionLocks.delete(serverName);
+    } else {
+      this.evictionLocks.set(serverName, current - 1);
+    }
+  }
+
+  /**
+   * ISSUE-2 fix: Check if eviction lock is held (refcount > 0)
+   */
+  private hasEvictionLock(serverName: string): boolean {
+    return (this.evictionLocks.get(serverName) || 0) > 0;
   }
 
   async getConnection(serverName: string): Promise<PooledConnection> {
@@ -186,6 +216,7 @@ export class ConnectionPool {
         lastUsedAt: new Date(),
         toolsCache,
         activeCalls: 0,
+        poisoned: false,
       };
 
       this.connections.set(serverName, connection);
@@ -246,8 +277,8 @@ export class ConnectionPool {
     for (const conn of this.connections.values()) {
       const server = this.servers.get(conn.serverName);
       if (server?.lazyLoad.layer === 'LAYER_2') {
-        // H6 fix: Skip if eviction lock is held
-        if (this.evictionLocks.has(conn.serverName)) {
+        // H6/ISSUE-2 fix: Skip if eviction lock is held
+        if (this.hasEvictionLock(conn.serverName)) {
           continue;
         }
         if (conn.activeCalls === 0 && conn.lastUsedAt.getTime() < oldestTime) {
@@ -270,9 +301,10 @@ export class ConnectionPool {
     const connection = this.connections.get(serverName);
     if (!connection) return;
 
-    // H6 fix: Check eviction lock
-    if (this.evictionLocks.has(serverName)) {
-      console.error(`[pool] Skipping eviction of ${serverName} (eviction lock held)`);
+    // H6/ISSUE-2 fix: Check eviction lock (refcounted for concurrent calls)
+    if (this.hasEvictionLock(serverName)) {
+      const lockCount = this.evictionLocks.get(serverName) || 0;
+      console.error(`[pool] Skipping eviction of ${serverName} (${lockCount} active lock(s))`);
       return;
     }
 
@@ -322,12 +354,56 @@ export class ConnectionPool {
     }
   }
 
+  /**
+   * Force-evict a connection regardless of active calls.
+   * Used when connection is poisoned/corrupt (e.g., after timeout).
+   * ISSUE-1 fix: Prevents state corruption from late-arriving responses.
+   */
+  private async forceEvict(serverName: string): Promise<void> {
+    const connection = this.connections.get(serverName);
+    if (!connection) return;
+
+    console.error(`[pool] Force-evicting ${serverName} (poisoned)`);
+
+    // Clear timer first
+    const timer = this.evictionTimers.get(serverName);
+    if (timer) {
+      clearTimeout(timer);
+      this.evictionTimers.delete(serverName);
+    }
+
+    // Remove from pool FIRST (prevents races with late responses)
+    this.connections.delete(serverName);
+
+    // Then close (may hang if underlying call is still running, hence the timeout)
+    try {
+      await withTimeout(connection.client.close(), 5000, 'Force close timeout');
+    } catch {
+      // Expected if underlying call is still running
+    }
+
+    // Kill the child process directly
+    try {
+      connection.transport.close?.();
+    } catch {
+      // Best effort
+    }
+  }
+
   async callTool(serverName: string, toolName: string, args: Record<string, unknown>): Promise<unknown> {
-    // H6 fix: Acquire eviction lock before getting connection
-    this.evictionLocks.add(serverName);
+    // H6/ISSUE-2 fix: Acquire eviction lock before getting connection (refcounted)
+    this.acquireEvictionLock(serverName);
 
     try {
       const connection = await this.getConnection(serverName);
+
+      // ISSUE-1 fix: Check if connection was poisoned (e.g., from previous timeout)
+      if (connection.poisoned) {
+        await this.forceEvict(serverName);
+        // Retry with fresh connection (recursive call will get new lock)
+        this.releaseEvictionLock(serverName);
+        return this.callTool(serverName, toolName, args);
+      }
 
       // DR6 fix: Enforce maxConcurrentCalls limit
       const server = this.servers.get(serverName);
@@ -351,12 +427,25 @@ export class ConnectionPool {
         connection.lastUsedAt = new Date();
         this.resetEvictionTimer(serverName);
         return result;
+      } catch (err) {
+        // ISSUE-1 fix: On timeout, poison and destroy the connection
+        // This prevents state corruption from late-arriving responses
+        if (err instanceof Error && err.message.includes('timed out')) {
+          console.error(`[pool] Timeout on ${serverName}, poisoning connection`);
+          connection.poisoned = true;
+          await this.forceEvict(serverName);
+        }
+        throw err;
       } finally {
-        connection.activeCalls--;
+        // ISSUE-1 fix: Only decrement if connection still exists and isn't poisoned
+        const conn = this.connections.get(serverName);
+        if (conn && !conn.poisoned) {
+          conn.activeCalls--;
+        }
       }
     } finally {
-      // H6 fix: Release eviction lock
-      this.evictionLocks.delete(serverName);
+      // H6/ISSUE-2 fix: Release eviction lock (refcounted)
+      this.releaseEvictionLock(serverName);
     }
   }
 

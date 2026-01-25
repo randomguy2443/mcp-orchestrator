@@ -43,10 +43,11 @@ That's 11,000+ tokens consumed before any conversation begins — just from tool
 
 Instead of connecting Claude Code to 10 MCP servers directly, connect it to **one orchestrator** (~800 tokens). The orchestrator:
 
-1. **Discovers tools without loading servers** — Search across all configured servers using activation triggers
-2. **Lazy-loads servers on demand** — Only spawns a server when you actually invoke a tool
-3. **Auto-evicts idle connections** — Servers are disconnected after their cooldown period
-4. **Respects resource limits** — Configurable maximum concurrent Layer 2 servers
+1. **Discovers servers by keyword** — Searches across all configured servers using activation triggers (no process spawning)
+2. **Shows full tool lists for connected servers** — Once connected, tools are searchable from cache
+3. **Lazy-loads servers on demand** — Only spawns a server when you actually invoke a tool
+4. **Auto-evicts idle connections** — Servers are disconnected after their cooldown period
+5. **Respects resource limits** — Configurable maximum concurrent Layer 2 servers
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -119,9 +120,7 @@ Create `.mcp-orchestrator.json` in your project root or home directory:
   "lazyLoadConfig": {
     "globalEnabled": true,
     "contextThresholdPercent": 10,
-    "maxConcurrentLayer2Servers": 3,
-    "cacheSchemas": true,
-    "schemaCacheTTLSeconds": 3600
+    "maxConcurrentLayer2Servers": 3
   }
 }
 ```
@@ -150,8 +149,6 @@ Create `.mcp-orchestrator.json` in your project root or home directory:
 | `globalEnabled` | Master switch for lazy loading | `true` |
 | `contextThresholdPercent` | Target max context usage | `10` |
 | `maxConcurrentLayer2Servers` | Max heavy servers loaded at once | `3` |
-| `cacheSchemas` | Cache tool schemas after loading | `true` |
-| `schemaCacheTTLSeconds` | Schema cache lifetime | `3600` |
 
 ## Claude Code Integration
 
@@ -247,7 +244,7 @@ Manually disconnect a server.
 | `LAYER_0` | Core primitives | Always available (built into Claude Code) |
 | `LAYER_1` | Common tools | Loaded quickly, longer cooldown |
 | `LAYER_2` | Specialized/heavy | Limited concurrency, shorter cooldown |
-| `LAYER_3` | One-shot tools | Load → execute → immediate eviction |
+| `LAYER_3` | One-shot tools | *Not yet implemented* — currently behaves like LAYER_2 |
 
 ## Example Session
 
