@@ -84,6 +84,10 @@ export async function searchAvailableTools(
   };
 }
 
+/** Cache for memoized token estimates, keyed by inputSchema object reference.
+ *  WeakMap allows schemas to be garbage collected when tools are evicted. */
+const tokenEstimateCache = new WeakMap<Record<string, unknown>, number>();
+
 function toolMatchesQuery(name: string, description: string, query: string): boolean {
   const lowerQuery = query.toLowerCase();
   const lowerName = name.toLowerCase();
@@ -107,12 +111,26 @@ function toolMatchesQuery(name: string, description: string, query: string): boo
   return false;
 }
 
+/**
+ * Estimates token count for a tool definition.
+ * Memoized via WeakMap keyed by inputSchema to avoid repeated JSON.stringify calls.
+ */
 function estimateToolTokens(tool: { name: string; description?: string; inputSchema: Record<string, unknown> }): number {
+  // Check cache first
+  const cached = tokenEstimateCache.get(tool.inputSchema);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   // Rough estimate: name + description + schema serialization
   const nameTokens = Math.ceil(tool.name.length / 4);
   const descTokens = Math.ceil((tool.description?.length || 0) / 4);
   const schemaTokens = Math.ceil(JSON.stringify(tool.inputSchema).length / 4);
-  return nameTokens + descTokens + schemaTokens + 50; // 50 token overhead
+  const total = nameTokens + descTokens + schemaTokens + 50; // 50 token overhead
+
+  // Cache the result
+  tokenEstimateCache.set(tool.inputSchema, total);
+  return total;
 }
 
 export function getToolsForServer(pool: ConnectionPool, serverName: string): ToolSummary[] {
