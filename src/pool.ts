@@ -44,6 +44,12 @@ const TOOL_CALL_TIMEOUT_MS = 120000;
 const MIN_COOLDOWN_MS = 1000;
 
 /**
+ * Maximum retries when recovering from a poisoned connection.
+ * Prevents infinite recursion if a server consistently produces poisoned connections.
+ */
+const MAX_POISONED_RETRIES = 3;
+
+/**
  * Wraps a promise with a timeout
  */
 function withTimeout<T>(
@@ -390,7 +396,7 @@ export class ConnectionPool {
     }
   }
 
-  async callTool(serverName: string, toolName: string, args: Record<string, unknown>): Promise<unknown> {
+  async callTool(serverName: string, toolName: string, args: Record<string, unknown>, retryCount = 0): Promise<unknown> {
     // H6/ISSUE-2 fix: Acquire eviction lock before getting connection (refcounted)
     this.acquireEvictionLock(serverName);
 
@@ -399,10 +405,17 @@ export class ConnectionPool {
 
       // ISSUE-1 fix: Check if connection was poisoned (e.g., from previous timeout)
       if (connection.poisoned) {
+        // Check retry limit to prevent infinite recursion
+        if (retryCount >= MAX_POISONED_RETRIES) {
+          throw new Error(
+            `Server "${serverName}" has exceeded maximum poisoned connection retries (${MAX_POISONED_RETRIES}). ` +
+            `The server may be unstable or unresponsive.`
+          );
+        }
         await this.forceEvict(serverName);
         // Retry with fresh connection (recursive call will get new lock)
         this.releaseEvictionLock(serverName);
-        return this.callTool(serverName, toolName, args);
+        return this.callTool(serverName, toolName, args, retryCount + 1);
       }
 
       // DR6 fix: Enforce maxConcurrentCalls limit
